@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Incidents{% endblock %}
+{% block page_heading %}Incident Management & Alerts{% endblock %}
+
+{% block content %}
+<div class="cg-card overflow-hidden mb-4">
+  <div class="p-3 border-bottom d-flex justify-content-between align-items-center" style="border-color: var(--cg-border) !important;">
+    <div>
+      <h2 class="h6 fw-semibold mb-0">Recorded Incidents</h2>
+      <small class="text-secondary">Opened after 2 consecutive failed checks; auto-resolved upon recovery.</small>
+    </div>
+    <a href="{{ url_for('api_export_csv') }}" class="btn btn-sm btn-outline-primary">Export Check History CSV</a>
+  </div>
+  {% if incidents %}
+  <div class="table-responsive">
+    <table class="table cg-table">
+      <thead>
+        <tr>
+          <th>Website / Service</th>
+          <th>Failure Reason</th>
+          <th>Start Time (UTC)</th>
+          <th>Recovery Time (UTC)</th>
+          <th>Duration</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inc in incidents %}
+        <tr>
+          <td class="fw-semibold">{{ inc.monitor_name }}</td>
+          <td class="small">{{ inc.failure_reason }}</td>
+          <td class="small text-secondary">{{ inc.started_at }}</td>
+          <td class="small text-secondary">{{ inc.resolved_at or '—' }}</td>
+          <td>{{ inc.duration_seconds ~ 's' if inc.duration_seconds is not none else 'Ongoing' }}</td>
+          <td>
+            {% if inc.status == 'OPEN' %}
+              <span class="badge badge-down">OPEN</span>
+            {% else %}
+              <span class="badge badge-up">RESOLVED</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="cg-empty-state">No incidents recorded yet.</div>
+  {% endif %}
+</div>
+
+<div class="cg-card overflow-hidden">
+  <div class="p-3 border-bottom" style="border-color: var(--cg-border) !important;">
+    <h2 class="h6 fw-semibold mb-0">Notification & Local Alert Records</h2>
+    <small class="text-secondary">SMTP emails are sent when configured; otherwise local alert records are logged below.</small>
+  </div>
+  {% if alerts %}
+  <div class="table-responsive">
+    <table class="table cg-table">
+      <thead>
+        <tr>
+          <th>Service</th>
+          <th>Alert Type</th>
+          <th>Delivery Mode</th>
+          <th>Message</th>
+          <th>Timestamp (UTC)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in alerts %}
+        <tr>
+          <td class="fw-medium">{{ a.monitor_name }}</td>
+          <td><code>{{ a.alert_type }}</code></td>
+          <td>
+            {% if a.delivery_mode == 'SMTP_SENT' %}
+              <span class="badge badge-up">SMTP_SENT</span>
+            {% elif a.delivery_mode == 'SMTP_FAILED' %}
+              <span class="badge badge-down">SMTP_FAILED</span>
+            {% else %}
+              <span class="badge badge-pending">LOCAL_RECORD</span>
+            {% endif %}
+          </td>
+          <td class="small">{{ a.message }}</td>
+          <td class="small text-secondary">{{ a.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="cg-empty-state">No alert records yet.</div>
+  {% endif %}
+</div>
+{% endblock %}

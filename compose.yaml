@@ -1,0 +1,73 @@
+services:
+  web:
+    build: .
+    container_name: cloudguard-web
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      - SECRET_KEY=${SECRET_KEY:-local-dev-change-this-secret-key}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-cloudguard123}
+      - DEMO_MODE=${DEMO_MODE:-false}
+      - DATABASE_PATH=/app/data/cloudguard.db
+      - ALLOW_TEST_SERVER=true
+      - TEST_SERVER_URL=http://test-server:5001
+      - TEST_SERVER_ADMIN_TOKEN=${TEST_SERVER_ADMIN_TOKEN:-local-test-lab-token}
+    volumes:
+      - cloudguard_data:/app/data
+    networks:
+      - cloudguard_internal
+    depends_on:
+      - test-server
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    build: .
+    container_name: cloudguard-worker
+    command: ["python", "monitor.py"]
+    environment:
+      - DATABASE_PATH=/app/data/cloudguard.db
+      - CHECK_INTERVAL_SECONDS=${CHECK_INTERVAL_SECONDS:-60}
+      - REQUEST_TIMEOUT_SECONDS=${REQUEST_TIMEOUT_SECONDS:-5}
+      - ALLOW_TEST_SERVER=true
+      - TEST_SERVER_URL=http://test-server:5001
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      - ALERT_TO=${ALERT_TO:-}
+      - SMTP_USE_TLS=${SMTP_USE_TLS:-true}
+    volumes:
+      - cloudguard_data:/app/data
+    networks:
+      - cloudguard_internal
+    depends_on:
+      - web
+      - test-server
+    restart: unless-stopped
+
+  test-server:
+    build: .
+    container_name: cloudguard-test-server
+    command: ["python", "test_server.py"]
+    environment:
+      - TEST_SERVER_PORT=5001
+      - TEST_SERVER_ADMIN_TOKEN=${TEST_SERVER_ADMIN_TOKEN:-local-test-lab-token}
+    # Kept on a controlled private Docker network (no host port exposure).
+    networks:
+      - cloudguard_internal
+    restart: unless-stopped
+
+volumes:
+  cloudguard_data:
+
+networks:
+  cloudguard_internal:
+    driver: bridge

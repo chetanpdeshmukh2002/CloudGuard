@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_heading %}Operations Dashboard{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cg-card cg-kpi-card">
+      <div class="cg-kpi-label">Total Services</div>
+      <div class="cg-kpi-value">{{ summary.total_monitors }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cg-card cg-kpi-card">
+      <div class="cg-kpi-label">Online (UP)</div>
+      <div class="cg-kpi-value text-success">{{ summary.online_count }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cg-card cg-kpi-card">
+      <div class="cg-kpi-label">Offline (DOWN)</div>
+      <div class="cg-kpi-value text-danger">{{ summary.offline_count }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cg-card cg-kpi-card">
+      <div class="cg-kpi-label">Pending</div>
+      <div class="cg-kpi-value text-warning">{{ summary.pending_count }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cg-card cg-kpi-card">
+      <div class="cg-kpi-label">Active Incidents</div>
+      <div class="cg-kpi-value text-danger">{{ summary.active_incidents }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cg-card cg-kpi-card">
+      <div class="cg-kpi-label">Avg Latency</div>
+      <div class="cg-kpi-value" style="color: var(--cg-cyan);">
+        {% if summary.avg_response_ms is not none %}{{ summary.avg_response_ms }} ms{% else %}—{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="cg-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div>
+          <h2 class="h6 fw-semibold mb-0">Response Time History (ms)</h2>
+          <small class="text-secondary">Recent completed HTTP checks</small>
+        </div>
+        <a href="{{ url_for('api_export_csv') }}" class="btn btn-sm btn-outline-primary">Export CSV</a>
+      </div>
+      {% if summary.recent_checks %}
+      <div style="height: 250px;">
+        <canvas id="responseTimeChart"></canvas>
+      </div>
+      {% else %}
+      <div class="cg-empty-state">No monitoring checks recorded yet. Add a monitor and wait for the worker or click Check Now.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="cg-card p-3 h-100 d-flex flex-column justify-content-between">
+      <div>
+        <h2 class="h6 fw-semibold mb-1">Check-Based Availability</h2>
+        <p class="text-secondary small mb-3">
+          Calculated as <code>(successful checks / total completed checks) * 100</code>. Represents check-based availability, not exact continuous uptime.
+        </p>
+        <div class="display-6 fw-bold mb-2" style="color: var(--cg-emerald);">
+          {% if summary.uptime_percent is not none %}{{ summary.uptime_percent }}%{% else %}N/A{% endif %}
+        </div>
+      </div>
+      {% if summary.total_checks > 0 %}
+      <div style="height: 170px;">
+        <canvas id="checksCountChart"></canvas>
+      </div>
+      {% else %}
+      <div class="cg-empty-state py-3">No completed checks available.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="cg-card overflow-hidden">
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-center" style="border-color: var(--cg-border) !important;">
+        <h2 class="h6 fw-semibold mb-0">Recent Monitoring Results</h2>
+        <a href="{{ url_for('monitors_page') }}" class="small text-decoration-none">Manage Monitors</a>
+      </div>
+      {% if summary.recent_checks %}
+      <div class="table-responsive">
+        <table class="table cg-table">
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>Status</th>
+              <th>Code</th>
+              <th>Latency</th>
+              <th>Checked At (UTC)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in summary.recent_checks[:10] %}
+            <tr>
+              <td class="fw-medium">{{ row.monitor_name }}</td>
+              <td>
+                {% if row.status == 'UP' %}
+                  <span class="badge badge-up">UP</span>
+                {% else %}
+                  <span class="badge badge-down">DOWN</span>
+                {% endif %}
+              </td>
+              <td>{{ row.status_code if row.status_code is not none else 'ERR' }}</td>
+              <td>{{ row.response_time_ms }} ms</td>
+              <td class="small text-secondary">{{ row.checked_at }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="cg-empty-state">No check results yet.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="cg-card overflow-hidden">
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-center" style="border-color: var(--cg-border) !important;">
+        <h2 class="h6 fw-semibold mb-0">Recent Incidents</h2>
+        <a href="{{ url_for('incidents_page') }}" class="small text-decoration-none">All Incidents</a>
+      </div>
+      {% if summary.recent_incidents %}
+      <div class="table-responsive">
+        <table class="table cg-table">
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>Status</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for inc in summary.recent_incidents[:6] %}
+            <tr>
+              <td>
+                <div class="fw-medium">{{ inc.monitor_name }}</div>
+                <small class="text-secondary">{{ inc.failure_reason }}</small>
+              </td>
+              <td>
+                {% if inc.status == 'OPEN' %}
+                  <span class="badge badge-down">OPEN</span>
+                {% else %}
+                  <span class="badge badge-up">RESOLVED</span>
+                {% endif %}
+              </td>
+              <td class="small">{{ inc.duration_seconds ~ 's' if inc.duration_seconds is not none else 'Ongoing' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="cg-empty-state">No incidents recorded. All monitored services are healthy.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const checks = {{ summary.recent_checks | tojson }};
+  const upCount = {{ summary.up_checks }};
+  const downCount = {{ summary.down_checks }};
+
+  const rtCanvas = document.getElementById("responseTimeChart");
+  if (rtCanvas && checks.length > 0) {
+    const ordered = checks.slice().reverse();
+    new Chart(rtCanvas, {
+      type: "line",
+      data: {
+        labels: ordered.map(c => c.checked_at.slice(11, 19)),
+        datasets: [{
+          label: "Response Time (ms)",
+          data: ordered.map(c => c.response_time_ms),
+          borderColor: "#0891b2",
+          backgroundColor: "rgba(8, 145, 178, 0.12)",
+          fill: true,
+          tension: 0.25,
+          pointRadius: 3
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+  }
+
+  const countCanvas = document.getElementById("checksCountChart");
+  if (countCanvas && (upCount + downCount) > 0) {
+    new Chart(countCanvas, {
+      type: "doughnut",
+      data: {
+        labels: ["Successful (UP)", "Failed (DOWN)"],
+        datasets: [{
+          data: [upCount, downCount],
+          backgroundColor: ["#10b981", "#ef4444"],
+          borderWidth: 0
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom" } }
+      }
+    });
+  }
+});
+</script>
+{% endblock %}

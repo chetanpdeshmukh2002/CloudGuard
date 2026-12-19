@@ -1,0 +1,144 @@
+openapi: 3.0.3
+info:
+  title: CloudGuard REST API
+  version: 1.0.0
+  description: >
+    Simple REST API for CloudGuard — Cloud Monitoring & Incident Management Platform.
+    In Full Local Mode, endpoints require an authenticated Flask session and CSRF token
+    (X-CSRFToken) for modifying requests. In Public Portfolio Demo Mode, only read-only
+    GET endpoints are enabled.
+servers:
+  - url: /
+paths:
+  /health:
+    get:
+      summary: Service health check
+      responses:
+        "200":
+          description: Application is healthy
+  /api/monitors:
+    get:
+      summary: List all monitors
+      responses:
+        "200":
+          description: JSON array of monitors
+        "401":
+          description: Authentication required
+    post:
+      summary: Add a new monitor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MonitorInput"
+      responses:
+        "201":
+          description: Monitor created
+        "400":
+          description: Validation error or unsafe URL
+        "403":
+          description: Disabled in Public Portfolio Demo Mode
+  /api/monitors/{monitor_id}:
+    put:
+      summary: Update monitor details
+      parameters:
+        - name: monitor_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MonitorInput"
+      responses:
+        "200":
+          description: Monitor updated
+        "404":
+          description: Monitor not found
+    delete:
+      summary: Delete a monitor
+      parameters:
+        - name: monitor_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Monitor deleted
+        "404":
+          description: Monitor not found
+  /api/monitors/{monitor_id}/toggle:
+    post:
+      summary: Pause or resume a monitor
+      parameters:
+        - name: monitor_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated enabled state
+  /api/monitors/{monitor_id}/check:
+    post:
+      summary: Request an immediate check from the monitoring worker
+      parameters:
+        - name: monitor_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "202":
+          description: Check queued for worker
+        "429":
+          description: Cooldown active
+  /api/incidents:
+    get:
+      summary: List incidents and alert records
+      responses:
+        "200":
+          description: Incidents and alert delivery records
+  /api/history:
+    get:
+      summary: Get recent monitoring checks and uptime stats
+      responses:
+        "200":
+          description: Check history and summary stats
+  /api/export/csv:
+    get:
+      summary: Download check history as CSV
+      responses:
+        "200":
+          description: CSV file download
+  /api/system:
+    get:
+      summary: Get runtime CPU, RAM, and Disk usage via psutil
+      responses:
+        "200":
+          description: Runtime host/container metrics
+components:
+  schemas:
+    MonitorInput:
+      type: object
+      required:
+        - name
+        - url
+      properties:
+        name:
+          type: string
+          example: Production API
+        url:
+          type: string
+          example: https://example.com/health
+        expected_status:
+          type: integer
+          default: 200
+        enabled:
+          type: boolean
+          default: true

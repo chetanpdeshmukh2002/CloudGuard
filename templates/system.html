@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}System Health{% endblock %}
+{% block page_heading %}Application Runtime System Health{% endblock %}
+
+{% block content %}
+<div class="alert alert-secondary py-2 px-3 small mb-3">
+  <strong>Scope Note:</strong> These metrics are collected by Python <code>psutil</code> from the host or container running CloudGuard (not remote external servers).
+</div>
+
+<div class="row g-3" id="systemMetricsGrid">
+  <div class="col-md-4">
+    <div class="cg-card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="cg-kpi-label">CPU Usage</span>
+        <span class="fw-bold" id="cpuVal">--%</span>
+      </div>
+      <div class="progress" style="height: 12px;">
+        <div id="cpuBar" class="progress-bar bg-info" role="progressbar" style="width: 0%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="cg-card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="cg-kpi-label">RAM Usage</span>
+        <span class="fw-bold" id="ramVal">--%</span>
+      </div>
+      <div class="progress" style="height: 12px;">
+        <div id="ramBar" class="progress-bar bg-success" role="progressbar" style="width: 0%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="cg-card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="cg-kpi-label">Disk Usage</span>
+        <span class="fw-bold" id="diskVal">--%</span>
+      </div>
+      <div class="progress" style="height: 12px;">
+        <div id="diskBar" class="progress-bar bg-warning" role="progressbar" style="width: 0%"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mt-3 d-flex justify-content-between align-items-center">
+  <small class="text-secondary" id="sysTimestamp">Loading runtime metrics...</small>
+  <button type="button" class="btn btn-sm btn-outline-primary" onclick="loadSystemMetrics()">Refresh Metrics</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadSystemMetrics() {
+  try {
+    const data = await apiRequest("/api/system", "GET");
+    document.getElementById("cpuVal").textContent = data.cpu_percent + "%";
+    document.getElementById("cpuBar").style.width = data.cpu_percent + "%";
+    document.getElementById("ramVal").textContent = data.ram_percent + "%";
+    document.getElementById("ramBar").style.width = data.ram_percent + "%";
+    document.getElementById("diskVal").textContent = data.disk_percent + "%";
+    document.getElementById("diskBar").style.width = data.disk_percent + "%";
+    document.getElementById("sysTimestamp").textContent = `${data.runtime_scope} (Updated: ${data.timestamp})`;
+  } catch (err) {
+    document.getElementById("sysTimestamp").textContent = "Failed to load metrics: " + err.message;
+  }
+}
+document.addEventListener("DOMContentLoaded", loadSystemMetrics);
+</script>
+{% endblock %}

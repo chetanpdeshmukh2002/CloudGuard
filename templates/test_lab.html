@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Test Lab{% endblock %}
+{% block page_heading %}Controlled Failure & Recovery Test Lab{% endblock %}
+
+{% block content %}
+<div id="testLabAlert"></div>
+
+{% if demo_mode %}
+<div class="cg-card p-4">
+  <h2 class="h5 fw-bold mb-2">Interactive Failure & Recovery Walkthrough (Demo Mode)</h2>
+  <p class="text-secondary small">
+    In Public Portfolio Demo Mode, the real test server is disabled for safety. Step through the simulated CloudGuard lifecycle below to see how incident detection works.
+  </p>
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <button class="btn btn-sm btn-outline-success" onclick="runDemoStep(1)">1. Healthy (HTTP 200)</button>
+    <button class="btn btn-sm btn-outline-warning" onclick="runDemoStep(2)">2. First Failure (HTTP 503)</button>
+    <button class="btn btn-sm btn-outline-danger" onclick="runDemoStep(3)">3. Second Failure → Incident OPEN</button>
+    <button class="btn btn-sm btn-outline-primary" onclick="runDemoStep(4)">4. Recovery → Incident RESOLVED</button>
+  </div>
+  <div id="demoWalkthroughBox" class="p-3 rounded border" style="border-color: var(--cg-border) !important;">
+    Click any step above to preview CloudGuard's state machine.
+  </div>
+</div>
+{% else %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="cg-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h5 fw-bold mb-1">Local Test Server Controls</h2>
+          <small class="text-secondary">Target: <code>{{ test_server_url }}/health</code></small>
+        </div>
+        <span id="testServerBadge" class="badge badge-pending">Checking...</span>
+      </div>
+
+      {% if not allow_test_server %}
+        <div class="alert alert-warning small">Test server integration is disabled (<code>ALLOW_TEST_SERVER=false</code>).</div>
+      {% else %}
+        <p class="small text-secondary mb-3">
+          Switch the test server's response mode below, then trigger checks from <a href="{{ url_for('monitors_page') }}">Monitors</a> or wait for the 60-second worker cycle.
+        </p>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <button class="btn btn-success btn-sm" onclick="setTestMode('healthy')">Healthy (HTTP 200)</button>
+          <button class="btn btn-danger btn-sm" onclick="setTestMode('error_500')">Server Error (HTTP 500)</button>
+          <button class="btn btn-danger btn-sm" onclick="setTestMode('error_503')">Service Unavailable (HTTP 503)</button>
+          <button class="btn btn-warning btn-sm" onclick="setTestMode('slow')">Slow Response (2.5s)</button>
+          <button class="btn btn-dark btn-sm" onclick="setTestMode('timeout')">Timeout Simulation</button>
+        </div>
+        <hr>
+        <button class="btn btn-outline-primary btn-sm" onclick="registerTestMonitor()">Register Test Server in Monitors</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="cg-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-2">How to Demonstrate Incident Lifecycle</h2>
+      <ol class="small text-secondary ps-3 mb-0">
+        <li class="mb-2">Click <strong>Register Test Server in Monitors</strong>.</li>
+        <li class="mb-2">Ensure mode is <strong>Healthy (HTTP 200)</strong> and click <strong>Check Now</strong> on Monitors page.</li>
+        <li class="mb-2">Switch mode to <strong>Server Error (HTTP 500)</strong> and run <strong>2 checks</strong> — failure counter reaches 2 and opens an incident.</li>
+        <li>Switch back to <strong>Healthy (HTTP 200)</strong> and run <strong>1 check</strong> — incident resolves automatically and duration is calculated.</li>
+      </ol>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function runDemoStep(step) {
+  const box = document.getElementById("demoWalkthroughBox");
+  const steps = {
+    1: "<strong>Step 1 — Healthy:</strong> HTTP GET returns <code>200 OK</code> in 118ms. <code>consecutive_failures = 0</code>, status = <span class='badge badge-up'>UP</span>.",
+    2: "<strong>Step 2 — First Failure:</strong> HTTP GET returns <code>503</code>. <code>consecutive_failures = 1</code>. No incident created yet (avoids transient false alarms).",
+    3: "<strong>Step 3 — Second Consecutive Failure:</strong> HTTP GET returns <code>503</code> again. <code>consecutive_failures = 2</code> → <span class='badge badge-down'>INCIDENT OPEN</span> created and alert recorded.",
+    4: "<strong>Step 4 — Recovery:</strong> Service returns <code>200 OK</code>. <code>consecutive_failures</code> resets to <code>0</code>, open incident changes to <span class='badge badge-up'>RESOLVED</span> with duration calculated."
+  };
+  box.innerHTML = steps[step] || "";
+}
+
+{% if not demo_mode and allow_test_server %}
+async function refreshTestStatus() {
+  const badge = document.getElementById("testServerBadge");
+  try {
+    const data = await apiRequest("/api/test-lab/status", "GET");
+    badge.textContent = "Mode: " + data.mode;
+    badge.className = data.mode === "healthy" ? "badge badge-up" : "badge badge-down";
+  } catch (err) {
+    badge.textContent = "Unreachable";
+    badge.className = "badge badge-paused";
+  }
+}
+
+async function setTestMode(mode) {
+  try {
+    const data = await apiRequest("/api/test-lab/mode", "POST", { mode });
+    showAlertBanner("testLabAlert", data.message, "success");
+    refreshTestStatus();
+  } catch (err) {
+    showAlertBanner("testLabAlert", err.message, "danger");
+  }
+}
+
+async function registerTestMonitor() {
+  try {
+    const data = await apiRequest("/api/test-lab/add-monitor", "POST");
+    showAlertBanner("testLabAlert", data.message, "success");
+  } catch (err) {
+    showAlertBanner("testLabAlert", err.message, "danger");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", refreshTestStatus);
+{% endif %}
+</script>
+{% endblock %}

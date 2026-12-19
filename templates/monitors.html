@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% block title %}Monitors{% endblock %}
+{% block page_heading %}Monitored Websites & APIs{% endblock %}
+
+{% block content %}
+<div id="monitorsAlert"></div>
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <p class="text-secondary small mb-0">
+    Monitoring worker checks enabled targets every 60s. Manual checks queue the worker immediately.
+  </p>
+  {% if not demo_mode %}
+  <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="openAddModal()">
+    + Add Monitor
+  </button>
+  {% endif %}
+</div>
+
+<div class="cg-card overflow-hidden">
+  {% if monitors %}
+  <div class="table-responsive">
+    <table class="table cg-table">
+      <thead>
+        <tr>
+          <th>Name & URL</th>
+          <th>Expected</th>
+          <th>Status</th>
+          <th>Latency</th>
+          <th>Failures</th>
+          <th>Last Checked (UTC)</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in monitors %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ m.name }}</div>
+            <small class="text-secondary text-break">{{ m.url }}</small>
+          </td>
+          <td><code>HTTP {{ m.expected_status }}</code></td>
+          <td>
+            {% if not m.enabled %}
+              <span class="badge badge-paused">PAUSED</span>
+            {% elif m.last_status == 'UP' %}
+              <span class="badge badge-up">UP ({{ m.last_status_code }})</span>
+            {% elif m.last_status == 'DOWN' %}
+              <span class="badge badge-down">DOWN</span>
+            {% else %}
+              <span class="badge badge-pending">PENDING</span>
+            {% endif %}
+            {% if m.last_error %}
+              <div class="small text-danger mt-1">{{ m.last_error }}</div>
+            {% endif %}
+          </td>
+          <td>{{ m.last_response_time_ms ~ ' ms' if m.last_response_time_ms is not none else '—' }}</td>
+          <td>{{ m.consecutive_failures }}</td>
+          <td class="small text-secondary">{{ m.last_checked_at or 'Not yet checked' }}</td>
+          <td class="text-end">
+            {% if not demo_mode %}
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn btn-outline-primary" onclick="requestCheckNow({{ m.id }}, this)" {% if not m.enabled %}disabled{% endif %}>Check Now</button>
+              <button type="button" class="btn btn-outline-secondary" onclick="toggleMonitor({{ m.id }})">{{ 'Pause' if m.enabled else 'Resume' }}</button>
+              <button type="button" class="btn btn-outline-secondary"
+                onclick='openEditModal({{ m.id }}, {{ m.name|tojson }}, {{ m.url|tojson }}, {{ m.expected_status }}, {{ "true" if m.enabled else "false" }})'>Edit</button>
+              <button type="button" class="btn btn-outline-danger"
+                onclick='openDeleteModal({{ m.id }}, {{ m.name|tojson }})'>Delete</button>
+            </div>
+            {% else %}
+              <span class="text-secondary small">Read-only</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="cg-empty-state">
+    <p class="mb-2">No monitors configured yet.</p>
+    {% if not demo_mode %}
+    <button type="button" class="btn btn-sm btn-primary" onclick="openAddModal()">Add Your First Monitor</button>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- Add / Edit Monitor Modal -->
+<div class="modal fade" id="monitorFormModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form class="modal-content" onsubmit="submitMonitorForm(event)">
+      <div class="modal-header">
+        <h2 class="modal-title h6 fw-bold" id="monitorModalTitle">Add Monitor</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div id="modalFormError"></div>
+        <input type="hidden" id="monitorIdField">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold" for="monitorNameField">Service Name</label>
+          <input type="text" class="form-control" id="monitorNameField" maxlength="80" placeholder="e.g. Portfolio API" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold" for="monitorUrlField">HTTP / HTTPS URL</label>
+          <input type="url" class="form-control" id="monitorUrlField" placeholder="https://example.com/health" required>
+          <div class="form-text">Private, loopback, and cloud metadata IPs are blocked for security.</div>
+        </div>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label small fw-semibold" for="monitorStatusField">Expected Status Code</label>
+            <input type="number" class="form-control" id="monitorStatusField" min="100" max="599" value="200" required>
+          </div>
+          <div class="col-6 d-flex align-items-end">
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" id="monitorEnabledField" checked>
+              <label class="form-check-label small" for="monitorEnabledField">Monitoring Enabled</label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary" id="monitorSaveBtn">Save Monitor</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h6 fw-bold">Delete Monitor</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body small">
+        Delete <strong id="deleteMonitorName"></strong> and all its check history and incidents?
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-sm btn-danger" onclick="confirmDeleteMonitor()">Delete</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let monitorModal, deleteModal, pendingDeleteId = null;
+
+document.addEventListener("DOMContentLoaded", function () {
+  const mEl = document.getElementById("monitorFormModal");
+  const dEl = document.getElementById("deleteConfirmModal");
+  if (mEl) monitorModal = new bootstrap.Modal(mEl);
+  if (dEl) deleteModal = new bootstrap.Modal(dEl);
+});
+
+function openAddModal() {
+  document.getElementById("monitorModalTitle").textContent = "Add Monitor";
+  document.getElementById("monitorIdField").value = "";
+  document.getElementById("monitorNameField").value = "";
+  document.getElementById("monitorUrlField").value = "";
+  document.getElementById("monitorStatusField").value = "200";
+  document.getElementById("monitorEnabledField").checked = true;
+  document.getElementById("modalFormError").innerHTML = "";
+  monitorModal.show();
+}
+
+function openEditModal(id, name, url, expectedStatus, enabled) {
+  document.getElementById("monitorModalTitle").textContent = "Edit Monitor";
+  document.getElementById("monitorIdField").value = id;
+  document.getElementById("monitorNameField").value = name;
+  document.getElementById("monitorUrlField").value = url;
+  document.getElementById("monitorStatusField").value = expectedStatus;
+  document.getElementById("monitorEnabledField").checked = enabled;
+  document.getElementById("modalFormError").innerHTML = "";
+  monitorModal.show();
+}
+
+async function submitMonitorForm(event) {
+  event.preventDefault();
+  const id = document.getElementById("monitorIdField").value;
+  const payload = {
+    name: document.getElementById("monitorNameField").value.trim(),
+    url: document.getElementById("monitorUrlField").value.trim(),
+    expected_status: parseInt(document.getElementById("monitorStatusField").value, 10),
+    enabled: document.getElementById("monitorEnabledField").checked
+  };
+  try {
+    if (id) {
+      await apiRequest(`/api/monitors/${id}`, "PUT", payload);
+    } else {
+      await apiRequest("/api/monitors", "POST", payload);
+    }
+    window.location.reload();
+  } catch (err) {
+    showAlertBanner("modalFormError", err.message, "danger");
+  }
+}
+
+function openDeleteModal(id, name) {
+  pendingDeleteId = id;
+  document.getElementById("deleteMonitorName").textContent = name;
+  deleteModal.show();
+}
+
+async function confirmDeleteMonitor() {
+  if (!pendingDeleteId) return;
+  try {
+    await apiRequest(`/api/monitors/${pendingDeleteId}`, "DELETE");
+    window.location.reload();
+  } catch (err) {
+    deleteModal.hide();
+    showAlertBanner("monitorsAlert", err.message, "danger");
+  }
+}
+
+async function toggleMonitor(id) {
+  try {
+    await apiRequest(`/api/monitors/${id}/toggle`, "POST");
+    window.location.reload();
+  } catch (err) {
+    showAlertBanner("monitorsAlert", err.message, "danger");
+  }
+}
+
+async function requestCheckNow(id, btn) {
+  const oldText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Queuing...";
+  try {
+    const res = await apiRequest(`/api/monitors/${id}/check`, "POST");
+    showAlertBanner("monitorsAlert", res.message + " Refreshing in 3 seconds...", "success");
+    setTimeout(() => window.location.reload(), 3000);
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = oldText;
+    showAlertBanner("monitorsAlert", err.message, "warning");
+  }
+}
+</script>
+{% endblock %}
