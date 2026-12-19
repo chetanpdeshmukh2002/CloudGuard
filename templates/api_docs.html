@@ -19,10 +19,34 @@
 <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  SwaggerUIBundle({
-    url: "{{ url_for('openapi_spec') }}",
-    dom_id: "#swagger-ui"
-  });
+    SwaggerUIBundle({
+        url: "{{ url_for('openapi_spec') }}",
+        dom_id: "#swagger-ui",
+
+        requestInterceptor: function (req) {
+
+            const token = document.querySelector(
+                'meta[name="csrf-token"]'
+            );
+
+            const target = new URL(
+                req.url, window.location.href
+            );
+
+            const method = (req.method || "GET").toUpperCase();
+
+            if (
+                token &&
+                target.origin === window.location.origin &&
+                ["POST", "PUT", "PATCH", "DELETE"].includes(method)
+            ) {
+                req.headers = req.headers || {};
+                req.headers["X-CSRFToken"] = token.content;
+            }
+
+            return req;
+        }
+    });
 });
 </script>
 {% endblock %}
